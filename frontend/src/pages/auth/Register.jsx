@@ -1,0 +1,206 @@
+// rafce
+import { useState, useEffect } from "react";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import zxcvbn from "zxcvbn";
+import { useForm } from "react-hook-form";
+import useEcomStore from "../../store/ecom-store";
+import { Link, useNavigate } from "react-router-dom";
+import { API } from "../../api/baseUrl";
+
+// Validate registration data and enforce matching password confirmation.
+const registerSchema = z
+  .object({
+    name: z.string().min(2, { message: "Name ต้องมากกว่า 2 ตัวอักษร" }),
+    email: z.string().email({ message: "Invalid email!!!" }),
+    password: z.string().min(8, { message: "Password ต้องมากกว่า 8 ตัวอักษร" }),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Password ไม่ตรงกัน",
+    path: ["confirmPassword"],
+  });
+
+const Register = () => {
+  // Javascript
+  const navigate = useNavigate();
+  const actionLogin = useEcomStore((state) => state.actionLogin);
+  const [passwordScore, setPasswordScore] = useState(0);
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(registerSchema),
+  });
+
+  const passwordValue = watch("password");
+
+  const validatePassword = () => {
+    let password = passwordValue;
+    return zxcvbn(password ? password : "").score;
+  };
+
+  // Keep strength meter in sync with current password input.
+  useEffect(() => {
+    setPasswordScore(validatePassword());
+  }, [passwordValue]);
+
+  // Register, then auto-login to continue directly into the app.
+  const onSubmit = async (data) => {
+    // const passwordScore = zxcvbn(data.password).score;
+    // console.log(passwordScore);
+    // if (passwordScore < 3) {
+    //   toast.warning("Password บ่ Strong!!!!!");
+    //   return;
+    // }
+    // console.log("ok ลูกพี่");
+    // Send to Back
+    try {
+      const res = await axios.post(`${API}/register`, data);
+
+      console.log(res.data);
+      toast.success(res.data);
+
+      // Automatically login after successful registration
+      const loginRes = await actionLogin({ email: data.email, password: data.password });
+      const role = loginRes.data.payload.role;
+      roleRedirect(role);
+      toast.success("Welcome!");
+    } catch (err) {
+      const errMsg = err.response?.data?.message;
+      toast.error(errMsg);
+      console.log(err);
+    }
+  };
+
+  const roleRedirect = (role) => {
+    if (role === "admin" || role === "owner") {
+      navigate("/admin");
+    } else {
+      navigate("/user");
+    }
+  };
+
+  // const tam = Array.from(Array(5))
+  // console.log(tam)
+  console.log(passwordScore);
+  return (
+    <div
+      className="min-h-screen flex 
+    items-center justify-center bg-gray-100"
+    >
+      <div className="w-full shadow-md bg-white p-8 max-w-md">
+        <h1 className="text-2xl text-center my-4 font-bold">Register</h1>
+
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <div className="space-y-4">
+            <div>
+              <input
+                {...register("name")}
+                placeholder="Name"
+                className={`border w-full px-3 py-2 rounded
+            focus:outline-none focus:ring-2 focus:ring-blue-500
+            focus:border-transparent
+            ${errors.name && "border-red-500"}
+            `}
+              />
+              {errors.name && (
+                <p className="text-red-500 text-sm">{errors.name.message}</p>
+              )}
+            </div>
+
+            <div>
+              <input
+                {...register("email")}
+                placeholder="Email"
+                className={`border w-full px-3 py-2 rounded
+            focus:outline-none focus:ring-2 focus:ring-blue-500
+            focus:border-transparent
+            ${errors.email && "border-red-500"}
+            `}
+              />
+              {errors.email && (
+                <p className="text-red-500 text-sm">{errors.email.message}</p>
+              )}
+            </div>
+
+            <div>
+              <input
+                {...register("password")}
+                placeholder="Password"
+                type="password"
+                className={`border w-full px-3 py-2 rounded
+              focus:outline-none focus:ring-2 focus:ring-blue-500
+              focus:border-transparent
+              ${errors.password && "border-red-500"}
+              `}
+              />
+
+              {errors.password && (
+                <p className="text-red-500 text-sm">
+                  {errors.password.message}
+                </p>
+              )}
+              {passwordValue?.length > 0 && (
+                <div className="flex mt-2">
+                  {Array.from(Array(5).keys()).map((item, index) => (
+                    <span className="w-1/5 px-1" key={index}>
+                      <div
+                        className={`rounded h-2 ${
+                          passwordScore <= 2
+                            ? "bg-red-500"
+                            : passwordScore < 4
+                            ? "bg-yellow-500"
+                            : "bg-green-500"
+                        }
+              `}
+                      ></div>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <input {...register("confirmPassword")} 
+              type="password"
+               placeholder="Confirm Password"
+              className={`border w-full px-3 py-2 rounded
+                focus:outline-none focus:ring-2 focus:ring-blue-500
+                focus:border-transparent
+                ${errors.confirmPassword && "border-red-500"}
+                `}
+                />
+
+
+              {errors.confirmPassword && (
+                <p className="text-red-500 text-sm">{errors.confirmPassword.message}</p>
+              )}
+            </div>
+
+            <button 
+            className="bg-blue-500 rounded-md
+             w-full text-white font-bold py-2 shadow
+             hover:bg-blue-700
+             ">
+              Register
+              </button>
+
+            <p className="text-center text-sm text-slate-600">
+              มีบัญชีอยู่แล้ว? <Link to="/login" className="font-medium text-blue-600 underline">เข้าสู่ระบบ</Link>
+            </p>
+
+
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default Register;
